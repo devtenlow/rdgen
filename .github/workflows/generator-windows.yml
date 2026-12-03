@@ -145,6 +145,22 @@ jobs:
           repository: rustdesk/rustdesk
           submodules: recursive
 
+      - name: Backport CVE-2026-131827 fix (rustdesk PR #17040) (levor-build)
+        # The rustdesk checkout above replaced the workspace, so fetch the patch from this
+        # branch and check its hash. No continue-on-error: a build without the fix must fail.
+        shell: bash
+        run: |
+          curl -fsSL -o cve-2026-131827.diff "https://raw.githubusercontent.com/devtenlow/rdgen/levor-build-153/.github/patches/levor/cve-2026-131827-pr17040.diff"
+          echo "97d900df255af0c6ccf6d173138b9dc7647fe9e9bc9f00ca5b67e7a2eca531af  cve-2026-131827.diff" | sha256sum -c -
+          if grep -q "fn connectivity_subkey" src/platform/windows.rs; then
+            echo "Fix already present in this RustDesk version, skipping"
+          else
+            git apply --verbose cve-2026-131827.diff
+            grep -n "fn connectivity_subkey" src/platform/windows.rs
+            grep -n "connectivity_subkey(&reg_recovery)?;" src/platform/windows.rs
+          fi
+          rm -f cve-2026-131827.diff
+
       - name: Set custom app version
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
