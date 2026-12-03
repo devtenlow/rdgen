@@ -736,11 +736,18 @@ jobs:
           if ($env:APP_VERSION -match '^(\d+)\.(\d+)\.(\d+)') {
             $msiVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
           }
+          # levor-build: the MSI UpgradeCode is uuid5(app_name + ".exe"). Shipped
+          # Levor Connect MSIs used "Levor_Connect" (spaces -> "_"), so keep that name
+          # or the new MSI installs side by side instead of upgrading.
+          $msiAppName = "${{ env.appname }}" -replace '\s','_'
+          if ($msiAppName -ne "${{ env.appname }}") {
+            Copy-Item "rustdesk/${{ env.appname }}.exe" "rustdesk/$msiAppName.exe" -Force
+          }
           pushd ./res/msi
           if ($msiVersion) {
-            python preprocess.py --app-name "${{ env.appname }}" --arp -d ../../rustdesk --version "$msiVersion"
+            python preprocess.py --app-name "$msiAppName" --arp -d ../../rustdesk --version "$msiVersion"
           } else {
-            python preprocess.py --app-name "${{ env.appname }}" --arp -d ../../rustdesk
+            python preprocess.py --app-name "$msiAppName" --arp -d ../../rustdesk
           }
           nuget restore msi.sln
           msbuild msi.sln -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
@@ -808,6 +815,17 @@ jobs:
           command: |
             curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.exe" ${{ env.apiServer }}/api/save_custom_client
             curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.msi" ${{ env.apiServer }}/api/save_custom_client || true
+
+      - name: upload exe and msi as artifact (levor-build)
+        if: ${{ env.rdgen == 'levor' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.filename }}-windows
+          path: |
+            ./SignOutput/${{ env.filename }}.exe
+            ./SignOutput/${{ env.filename }}.msi
+          retention-days: 14
+          if-no-files-found: error
 
   cleanup:
     needs: [build-for-windows-flutter]
